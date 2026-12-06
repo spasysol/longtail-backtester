@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LongTail Backtester — Solana DEX strategy backtester</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">◤ LONGTAIL</span>
+    <span class="tag">BACKTESTER</span>
+  </div>
+  <div class="top-right">
+    <span id="dataBadge" class="badge badge-warn">CHECKING DATA SOURCE…</span>
+    <button id="walletBtn" class="btn btn-ghost">Connect Solana wallet</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Test the trade <span class="accent">before</span> you ape it.</h1>
+    <p class="sub">Backtest simple rules on <strong>real Solana pool OHLCV from the CoinGecko API</strong> — including the dead pools everyone else deletes. Fees and slippage are charged on every fill and shown next to every result. If the numbers only work after survivorship bias, they don't work.</p>
+    <p class="credit">Market data: CoinGecko API · On-chain data: Solana · Built 6 Dec 2026 for the Long Tail hackathon (Trading &amp; Financial Markets track)</p>
+    <div id="walletPanel" class="wallet-panel hidden">
+      <strong>Wallet:</strong> <code id="walletAddr">—</code> · <strong>SOL balance:</strong> <span id="walletBal">—</span>
+      <button id="walletDisconnect" class="btn btn-ghost btn-sm">Disconnect</button>
+      <span class="muted">Read-only connection. This app never asks you to sign or send a transaction.</span>
+    </div>
+  </section>
+
+  <section class="panel controls">
+    <h2>1 · Pick a token &amp; a pool</h2>
+    <div class="grid-3">
+      <label>Solana token mint address
+        <input id="tokenInput" value="So11111111111111111111111111111111111111112" spellcheck="false">
+        <span class="hint">Default: wSOL. Try BONK: DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263</span>
+      </label>
+      <label>Pool
+        <select id="poolSelect"></select>
+        <span class="hint" id="poolHint">Loading pools…</span>
+      </label>
+      <label>Price history
+        <select id="daysSelect">
+          <option value="30">Last 30 days</option>
+          <option value="90" selected>Last 90 days</option>
+        </select>
+        <span class="hint">Daily candles. OHLCV via CoinGecko onchain; SOL market chart is the no-key live fallback.</span>
+      </label>
+    </div>
+    <div class="btn-row">
+      <button id="loadBtn" class="btn btn-primary">Load pool data</button>
+      <button id="useSolChartBtn" class="btn btn-ghost">Use live SOL market chart (no API key needed)</button>
+      <span id="loadStatus" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>2 · Pick a rule — every parameter is yours</h2>
+    <div class="grid-3">
+      <label>Strategy
+        <select id="strategySelect">
+          <option value="momentum">Momentum — ride the trend</option>
+          <option value="mean_reversion">Mean reversion — buy below the average</option>
+          <option value="buy_dip">Buy the dip — buy a pullback from the high</option>
+        </select>
+        <span class="hint" id="strategyDesc"></span>
+      </label>
+      <label>Lookback (candles) <input id="lookbackInput" type="number" value="10" min="2" max="50"></label>
+      <label>Threshold (%) <input id="thresholdInput" type="number" value="2" min="0" max="50" step="0.5"></label>
+      <label>Take-profit (%) <input id="tpInput" type="number" value="12" min="1" max="100" step="0.5"></label>
+      <label>Stop-loss (%) <input id="slInput" type="number" value="6" min="1" max="50" step="0.5"></label>
+      <label>Fee per side (%) <input id="feeInput" type="number" value="0.25" min="0" max="5" step="0.05"></label>
+      <label>Slippage per fill (%) <input id="slipInput" type="number" value="0.30" min="0" max="5" step="0.05"></label>
+      <label>Position size (% of equity) <input id="posInput" type="number" value="100" min="1" max="100"></label>
+      <label>Starting capital (USDC) <input id="capitalInput" type="number" value="1000" min="10" step="100"></label>
+    </div>
+    <div class="btn-row">
+      <button id="runBtn" class="btn btn-primary btn-big">▶ Run backtest</button>
+      <span class="muted">Signals execute at the <strong>next</strong> candle open — no look-ahead. TP/SL checked on each candle's high/low.</span>
+    </div>
+  </section>
+
+  <section class="panel" id="resultsPanel">
+    <h2>3 · Results — fees &amp; slippage included, always</h2>
+    <div id="noResults" class="muted">No backtest yet. Load pool data, then run a backtest.</div>
+    <div id="results" class="hidden">
+      <div class="stats" id="statsGrid"></div>
+      <p class="assumptions" id="assumptionsLine"></p>
+      <h3>Equity curve vs buy &amp; hold</h3>
+      <canvas id="equityChart" width="900" height="280"></canvas>
+      <h3>Decision log — every trade, every reason</h3>
+      <div class="table-wrap"><table id="tradesTable">
+        <thead><tr><th>Entry</th><th>Exit</th><th>Entry $</th><th>Exit $</th><th>Qty</th><th>Reason</th><th>Fees $</th><th>Slippage $</th><th>P&amp;L $</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p id="noTrades" class="muted hidden">Zero trades. The rule never triggered in this window — that is a result, not an error. Loosen the threshold or lengthen the window.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>4 · Survivorship bias — the pools that died are still in the room</h2>
+    <p class="muted">Most backtests quietly delete dead pools, so the strategy only ever sees winners. This universe lists <strong>every</strong> pool CoinGecko returns for the token — including dead and low-liquidity ones — and flags them instead of hiding them.</p>
+    <div class="table-wrap"><table id="poolsTable">
+      <thead><tr><th>Pool</th><th>DEX</th><th>Reserve (USD)</th><th>Volume 24h (USD)</th><th>Status</th></tr></thead>
+      <tbody><tr><td colspan="5" class="muted">Load pool data first.</td></tr></tbody>
+    </table></div>
+    <p class="muted" id="survivorNote"></p>
+  </section>
+
+  <section class="panel">
+    <h2>5 · LP comparison — fees earned vs impermanent loss</h2>
+    <p class="muted">Same pair, different pools. Fee income assumes a $1,000 LP stake held for the whole backtest window; impermanent loss is computed from the start→end price move of a 50/50 pool. Dead pools earn nothing — their fee income is $0 by construction.</p>
+    <div class="table-wrap"><table id="lpTable">
+      <thead><tr><th>Pool</th><th>Fee</th><th>Est. fee income</th><th>Impermanent loss</th><th>Net LP return</th><th>Verdict</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">Run a backtest first.</td></tr></tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <h2>6 · On-chain check (Solana)</h2>
+    <p class="muted">Pool account, read straight from Solana mainnet RPC — no wallet needed.</p>
+    <div class="btn-row">
+      <input id="accountInput" placeholder="Pool / token account address to inspect" spellcheck="false">
+      <button id="accountBtn" class="btn btn-ghost">Inspect on Solana</button>
+    </div>
+    <pre id="accountOut" class="mono">—</pre>
+  </section>
+
+  <footer class="muted">
+    Data: CoinGecko API (onchain OHLCV + pools; market chart fallback). Solana data: api.mainnet-beta.solana.com.
+    This is a backtesting tool, not financial advice. Past (simulated) performance does not predict live results.
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
