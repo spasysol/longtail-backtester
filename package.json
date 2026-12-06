@@ -1,0 +1,1 @@
+{"description":"LongTail Backtester — Solana DEX strategy backtester without survivorship bias (Long Tail hackathon, Trading track)","engines":{"node":">=18"},"name":"longtail-backtester","scripts":{"dev":"node server.mjs","start":"node server.mjs","test":"node --test test/backtest.test.mjs"},"type":"module","version":"1.0.0"}
